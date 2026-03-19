@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Luminary — AI Prompt Studio</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #0c0c10;
+      --surface:     #13131a;
+      --surface2:    #1a1a24;
+      --border:      rgba(255,255,255,0.07);
+      --border-hi:   rgba(255,255,255,0.14);
+      --accent:      #c8a96e;
+      --accent-dim:  rgba(200,169,110,0.15);
+      --accent-glow: rgba(200,169,110,0.08);
+      --text:        #e8e4dc;
+      --text-muted:  #6b6879;
+      --text-subtle: #3d3b4a;
+      --user-bg:     rgba(200,169,110,0.1);
+      --ai-bg:       rgba(255,255,255,0.03);
+      --danger:      #c86e6e;
+      --radius:      12px;
+      --radius-lg:   20px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 300;
+      overflow: hidden;
+    }
+
+    /* ── Layout ────────────────────────────────── */
+    #app {
+      display: flex;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* Ambient glow behind everything */
+    #app::before {
+      content: '';
+      position: fixed;
+      top: -20%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 600px;
+      height: 400px;
+      background: radial-gradient(ellipse, rgba(200,169,110,0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Sidebar ───────────────────────────────── */
+    .sidebar {
+      width: 280px;
+      min-width: 280px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      z-index: 1;
+    }
+
+    .sidebar-header {
+      padding: 28px 24px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo-sub {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 28px 24px 20px;
+    }
+
+    .sidebar-section-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-subtle);
+      padding: 16px 24px 8px;
+    }
+
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 12px;
+    }
+
+    .history-list::-webkit-scrollbar { width: 3px; }
+    .history-list::-webkit-scrollbar-track { background: transparent; }
+    .history-list::-webkit-scrollbar-thumb { background: var(--text-subtle); border-radius: 2px; }
+
+    .history-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+      position: relative;
+    }
+
+    .history-item:hover { background: var(--surface2); }
+
+    .history-item.active {
+      background: var(--accent-dim);
+    }
+
+    .history-item.active .history-prompt {
+      color: var(--accent);
+    }
+
+    .history-prompt {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.4;
+    }
+
+    .history-time {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: var(--text-subtle);
+      margin-top: 3px;
+    }
+
+    .sidebar-footer {
+      padding: 16px 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-clear-all {
+      width: 100%;
+      padding: 10px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-clear-all:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+      background: rgba(200,110,110,0.05);
+    }
+
+    .empty-history {
+      padding: 20px 12px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-subtle);
+      font-style: italic;
+    }
+
+    /* ── Main Panel ────────────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      z-index: 1;
+      min-width: 0;
+    }
+
+    .main-header {
+      padding: 20px 36px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .model-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    .model-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    /* ── Chat Area ─────────────────────────────── */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 32px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .chat-area::-webkit-scrollbar { width: 3px; }
+    .chat-area::-webkit-scrollbar-track { background: transparent; }
+    .chat-area::-webkit-scrollbar-thumb { background: var(--text-subtle); border-radius: 2px; }
+
+    .welcome-state {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn 0.4s ease;
+    }
+
+    .welcome-sub {
+      font-size: 13px;
+      color: var(--text-subtle);
+      font-style: italic;
+    }
+
+    /* ── Messages ──────────────────────────────── */
+    .message {
+      display: flex;
+      gap: 14px;
+      animation: slideUp 0.3s ease;
+      max-width: 760px;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .message.user { align-self: flex-end; flex-direction: row-reverse; }
+    .message.ai   { align-self: flex-start; }
+
+    .msg-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .message.user .msg-avatar {
+      background: var(--accent-dim);
+      border: 1px solid rgba(200,169,110,0.3);
+      color: var(--accent);
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .message.ai .msg-avatar {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    .msg-bubble {
+      padding: 14px 18px;
+      border-radius: var(--radius-lg);
+      max-width: 620px;
+      line-height: 1.75;
+      font-size: 14px;
+    }
+
+    .message.user .msg-bubble {
+      background: var(--user-bg);
+      border: 1px solid rgba(200,169,110,0.2);
+      border-top-right-radius: 4px;
+      color: var(--text);
+    }
+
+    .message.ai .msg-bubble {
+      background: var(--ai-bg);
+      border: 1px solid var(--border);
+      border-top-left-radius: 4px;
+      color: var(--text);
+    }
+
+    .msg-meta {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: var(--text-subtle);
+      margin-top: 6px;
+      padding: 0 4px;
+    }
+
+    .message.user .msg-meta { text-align: right; }
+
+    /* Typing indicator */
+    .typing-bubble {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 14px 18px;
+    }
+
+    .typing-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      animation: typingBounce 1.2s infinite;
+    }
+
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes typingBounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-6px); opacity: 1; }
+    }
+
+    /* Error state */
+    .error-bubble {
+      background: rgba(200,110,110,0.08);
+      border: 1px solid rgba(200,110,110,0.25);
+      border-top-left-radius: 4px;
+      color: #e89090;
+      font-size: 13px;
+    }
+
+    /* ── Input Area ────────────────────────────── */
+    .input-area {
+      padding: 16px 36px 28px;
+      flex-shrink: 0;
+    }
+
+    .input-wrapper {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      transition: border-color 0.2s, box-shadow 0.2s;
+      position: relative;
+    }
+
+    .input-wrapper:focus-within {
+      border-color: var(--border-hi);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .prompt-textarea {
+      width: 100%;
+      min-height: 56px;
+      max-height: 200px;
+      padding: 16px 60px 16px 20px;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      font-weight: 300;
+      line-height: 1.6;
+      resize: none;
+      display: block;
+    }
+
+    .prompt-textarea::placeholder {
+      color: var(--text-subtle);
+      font-style: italic;
+    }
+
+    .input-actions {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .char-count {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: var(--text-subtle);
+      padding: 0 4px;
+    }
+
+    .btn-submit {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      color: #0c0c10;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      background: #dbbf84;
+      transform: scale(1.05);
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-submit svg { width: 16px; height: 16px; }
+
+    .input-hint {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: var(--text-subtle);
+      text-align: center;
+      margin-top: 10px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── API Key Modal ─────────────────────────── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(6px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+      width: 460px;
+      max-width: 90vw;
+      box-shadow: 0 40px 80px rgba(0,0,0,0.6);
+      animation: slideUp 0.3s ease;
+    }
+
+    .modal-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 22px;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .modal-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+      line-height: 1.6;
+    }
+
+    .modal-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 12px 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .modal-input:focus { border-color: var(--accent); }
+
+    .modal-select {
+      width: 100%;
+      padding: 12px 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      margin-bottom: 20px;
+    }
+
+    .modal-note {
+      font-size: 11px;
+      color: var(--text-subtle);
+      margin-top: 10px;
+      margin-bottom: 20px;
+      line-height: 1.6;
+    }
+
+    .modal-note a { color: var(--accent); text-decoration: none; }
+
+    .btn-primary {
+      width: 100%;
+      padding: 13px;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      color: #0c0c10;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-primary:hover { background: #dbbf84; }
+
+    /* ── Confirm Modal ─────────────────────────── */
+    .confirm-modal { width: 360px; }
+    .confirm-modal .modal-title { font-size: 18px; }
+
+    .confirm-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .btn-cancel {
+      flex: 1;
+      padding: 11px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text-muted);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-cancel:hover { border-color: var(--border-hi); color: var(--text); }
+
+    .btn-danger {
+      flex: 1;
+      padding: 11px;
+      background: rgba(200,110,110,0.15);
+      border: 1px solid rgba(200,110,110,0.3);
+      border-radius: 10px;
+      color: var(--danger);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-danger:hover { background: rgba(200,110,110,0.25); }
+
+    /* ── Settings Icon ─────────────────────────── */
+    .btn-settings {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: all 0.2s;
+    }
+
+    .btn-settings:hover { color: var(--accent); border-color: var(--accent); }
+    .btn-settings svg { width: 14px; height: 14px; }
+
+    /* Scroll anchor */
+    .scroll-anchor { height: 1px; }
+
+    /* Responsive */
+    @media (max-width: 640px) {
+      .sidebar { display: none; }
+      .chat-area, .input-area { padding-left: 16px; padding-right: 16px; }
+      .main-header { padding: 16px 16px 0; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- Confirm Clear Modal -->
+  <div class="modal-overlay" v-if="showConfirmClear">
+    <div class="modal confirm-modal">
+      <div class="modal-title">Clear all history?</div>
+      <div class="modal-sub" style="margin-bottom:0">This will permanently delete all conversations. This cannot be undone.</div>
+      <div class="confirm-actions">
+        <button class="btn-cancel" @click="showConfirmClear = false">Cancel</button>
+        <button class="btn-danger" @click="confirmClearAll">Clear All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo-sub">AI Chat</div>
+    </div>
+
+    <div class="sidebar-section-label">History</div>
+
+    <div class="history-list">
+      <div v-if="history.length === 0" class="empty-history">
+        No conversations yet.<br/>Ask something to begin.
+      </div>
+      <div
+        v-for="(item, idx) in [...history].reverse()"
+        :key="item.id"
+        class="history-item"
+        :class="{ active: activeHistoryId === item.id }"
+        @click="loadHistory(item)"
+      >
+        <div class="history-prompt">{{ item.prompt }}</div>
+        <div class="history-time">{{ formatTime(item.timestamp) }}</div>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button class="btn-clear-all" @click="requestClearAll" :disabled="history.length === 0">
+        ✕ &nbsp; Clear All History
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="main-header">
+      <div class="model-badge">
+        <div class="model-dot"></div>
+        {{ modelShortName }}
+      </div>
+    </div>
+
+    <!-- Config missing warning -->
+    <div v-if="configError" style="margin: 0 36px; padding: 12px 16px; background: rgba(200,110,110,0.08); border: 1px solid rgba(200,110,110,0.25); border-radius: 10px; font-size: 12px; color: #e89090; font-family: 'DM Mono', monospace;">
+      ⚠ &nbsp; <strong>config.js not found.</strong> Copy <code>config.example.js</code> → <code>config.js</code> and add your HuggingFace token.
+    </div>
+
+    <!-- Chat Area -->
+    <div class="chat-area" ref="chatArea">
+      <!-- Empty state -->
+      <div class="welcome-state" v-if="messages.length === 0">
+        <div class="welcome-sub">Ask anything to get started.</div>
+      </div>
+
+      <!-- Messages -->
+      <template v-for="msg in messages" :key="msg.id">
+        <div class="message" :class="msg.role">
+          <div class="msg-avatar">
+            <template v-if="msg.role === 'user'">U</template>
+            <template v-else>✦</template>
+          </div>
+          <div>
+            <div class="msg-bubble" :class="{ 'error-bubble': msg.error }">
+              {{ msg.content }}
+            </div>
+            <div class="msg-meta">{{ formatTime(msg.timestamp) }}</div>
+          </div>
+        </div>
+      </template>
+
+      <!-- Typing Indicator -->
+      <div class="message ai" v-if="isLoading">
+        <div class="msg-avatar">✦</div>
+        <div>
+          <div class="msg-bubble ai-bg" style="padding: 14px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); border-top-left-radius: 4px; background: var(--ai-bg);">
+            <div class="typing-bubble" style="padding:0; gap: 5px; display:flex; align-items:center;">
+              <div class="typing-dot"></div>
+              <div class="typing-dot"></div>
+              <div class="typing-dot"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scroll-anchor" ref="scrollAnchor"></div>
+    </div>
+
+    <!-- Input -->
+    <div class="input-area">
+      <div class="input-wrapper">
+        <textarea
+          class="prompt-textarea"
+          ref="promptInput"
+          v-model="prompt"
+          placeholder="Ask anything…"
+          @keydown.enter.exact.prevent="submitPrompt"
+          @keydown.enter.shift.exact="newline"
+          @input="autoResize"
+          :disabled="isLoading"
+        ></textarea>
+        <div class="input-actions">
+          <span class="char-count" v-if="prompt.length > 0">{{ prompt.length }}</span>
+          <button class="btn-submit" @click="submitPrompt" :disabled="!canSubmit" title="Send (Enter)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="input-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const { createApp, ref, computed, nextTick, onMounted } = Vue;
+
+createApp({
+  setup() {
+    // ── State ──────────────────────────────────────────────────
+    const showConfirmClear = ref(false);
+    const prompt        = ref('');
+    const messages      = ref([]);
+    const history       = ref([]);
+    const isLoading     = ref(false);
+    const chatArea      = ref(null);
+    const scrollAnchor  = ref(null);
+    const promptInput   = ref(null);
+    const activeHistoryId = ref(null);
+    const configError   = ref(false);
+
+    let msgCounter = 0;
+    const uid = () => ++msgCounter;
+
+    // ── Computed ───────────────────────────────────────────────
+    const canSubmit = computed(() =>
+      prompt.value.trim().length > 0 && !isLoading.value
+    );
+
+    const modelShortName = computed(() => 'Mistral 7B');
+
+    // ── Helpers ────────────────────────────────────────────────
+    function formatTime(ts) {
+      if (!ts) return '';
+      return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function autoResize(e) {
+      const el = e.target;
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+    }
+
+    function newline() {}
+
+    function scrollToBottom() {
+      nextTick(() => scrollAnchor.value?.scrollIntoView({ behavior: 'smooth' }));
+    }
+
+    function fillSuggestion(text) {
+      prompt.value = text;
+      nextTick(() => promptInput.value?.focus());
+    }
+
+    function loadHistory(item) {
+      activeHistoryId.value = item.id;
+      messages.value = JSON.parse(JSON.stringify(item.messages));
+      scrollToBottom();
+    }
+
+    function requestClearAll() {
+      if (history.value.length === 0) return;
+      showConfirmClear.value = true;
+    }
+
+    function confirmClearAll() {
+      history.value = [];
+      messages.value = [];
+      activeHistoryId.value = null;
+      showConfirmClear.value = false;
+    }
+
+    // ── HuggingFace Router API (OpenAI-compatible) ─────────────
+    async function callHuggingFace(userText) {
+      // Build messages array from conversation history
+      const priorMessages = messages.value
+        .filter(m => !m.error)
+        .map(m => ({ role: m.role === 'ai' ? 'assistant' : m.role, content: m.content }));
+
+      const payload = [
+        { role: 'system', content: 'You are a helpful, concise assistant.' },
+        ...priorMessages,
+        { role: 'user', content: userText }
+      ];
+
+      // Call our local proxy (server.js) — keeps token server-side, avoids CORS
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: payload })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        const msg = data?.error?.message || data?.error || ('HTTP ' + response.status);
+        if (response.status === 503) throw new Error('Model is loading — wait 20s and try again.');
+        throw new Error(msg);
+      }
+
+      // OpenAI-compatible format: choices[0].message.content
+      const reply = data?.choices?.[0]?.message?.content;
+      if (!reply) throw new Error('Empty response from model.');
+      return reply.trim();
+    }
+
+    // ── Submit ─────────────────────────────────────────────────
+    async function submitPrompt() {
+      const text = prompt.value.trim();
+      if (!text || isLoading.value) return;
+
+      const userMsg = { id: uid(), role: 'user', content: text, timestamp: Date.now() };
+      messages.value.push(userMsg);
+      prompt.value = '';
+      nextTick(() => { if (promptInput.value) promptInput.value.style.height = 'auto'; });
+      scrollToBottom();
+      isLoading.value = true;
+
+      try {
+        const reply = await callHuggingFace(text);
+
+        const aiMsg = { id: uid(), role: 'assistant', content: reply, timestamp: Date.now() };
+        messages.value.push(aiMsg);
+
+        // Persist to sidebar history
+        const histItem = {
+          id: activeHistoryId.value || Date.now(),
+          prompt: text,
+          messages: JSON.parse(JSON.stringify(messages.value)),
+          timestamp: Date.now()
+        };
+        const existingIdx = history.value.findIndex(h => h.id === activeHistoryId.value);
+        if (existingIdx >= 0) {
+          history.value[existingIdx] = histItem;
+        } else {
+          activeHistoryId.value = histItem.id;
+          history.value.push(histItem);
+        }
+
+      } catch (err) {
+        messages.value.push({
+          id: uid(), role: 'assistant',
+          content: `⚠ ${err.message}`,
+          timestamp: Date.now(), error: true
+        });
+      } finally {
+        isLoading.value = false;
+        scrollToBottom();
+        nextTick(() => promptInput.value?.focus());
+      }
+    }
+
+    onMounted(() => promptInput.value?.focus());
+
+    return {
+      showConfirmClear, prompt, messages, history,
+      isLoading, chatArea, scrollAnchor, promptInput, activeHistoryId,
+      configError, modelShortName, canSubmit,
+      formatTime, autoResize, newline,
+      loadHistory, requestClearAll, confirmClearAll, submitPrompt
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
