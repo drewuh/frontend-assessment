@@ -1,4 +1,4 @@
-# Luminary — AI Prompt Studio
+# AI Chat Interface
 
 A lightweight AI chat interface powered by the HuggingFace Inference API. Built with Vue 3 (CDN) and a thin Express proxy server.
 
@@ -7,7 +7,7 @@ A lightweight AI chat interface powered by the HuggingFace Inference API. Built 
 ## Features
 
 - **Prompt input + submit** — Enter to send, Shift+Enter for newlines
-- **HuggingFace Inference API** — Uses `Mistral-7B-Instruct` by default; swap any compatible model in `config.js`
+- **HuggingFace Inference API** — Uses `Llama-3.1-8B-Instruct` by default; swap any compatible model in `config.js`
 - **Dynamic response rendering** — Animated typing indicator while awaiting response
 - **Error handling** — API and network errors surface inline with clear messaging
 - **Loading states** — Input and submit disabled during in-flight requests
